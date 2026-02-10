@@ -12,6 +12,7 @@ public class Display {
     public static final String WHITE = "\033[37m";
     public static final String BOLD = "\033[1m";
     public static final String DIM = "\033[2m";
+    public static final String UNDERLINE = "\033[4m";
 
     public static void clear() {
         System.out.print("\033[H\033[2J");

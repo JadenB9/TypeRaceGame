@@ -1,4 +1,5 @@
 import java.util.Scanner;
+import java.util.ArrayList;
 import java.io.IOException;
 
 public class TypingHandler {
@@ -15,10 +16,16 @@ public class TypingHandler {
     private int difficulty;
     private boolean gameOver = false;
 
+    // tracks whether each completed word was correct or not
+    private ArrayList<Boolean> wordResults = new ArrayList<>();
+
     // how much the car moves per correct word
     private int moveForward;
 
     private Scanner scanner;
+
+    // current typed buffer for live display
+    private String currentTyped = "";
 
     public TypingHandler(Track track, String[] words, String mode, int difficulty, Scanner scanner) {
         this.track = track;
@@ -27,7 +34,6 @@ public class TypingHandler {
         this.difficulty = difficulty;
         this.scanner = scanner;
 
-        // calibrate movement so track fills when all words are typed
         if (mode.equals("Sprint") || mode.equals("Practice")) {
             moveForward = 2;
         } else {
@@ -51,16 +57,17 @@ public class TypingHandler {
                 }
 
                 String word = words[currentWordIdx % words.length];
-                drawGameScreen(word);
+                currentTyped = "";
+                drawGameScreen();
 
                 String input = readWord(word);
 
-                // check time after input
                 if (timer != null && timer.isTimeUp()) { gameOver = true; break; }
 
                 totalAttempts++;
+                boolean correct = input.equals(word);
 
-                if (input.equals(word)) {
+                if (correct) {
                     correctWords++;
                     currentStreak++;
                     if (currentStreak > bestStreak) bestStreak = currentStreak;
@@ -69,16 +76,13 @@ public class TypingHandler {
                 } else {
                     currentStreak = 0;
                     track.updatePosition(-1);
-                    System.out.println();
-                    Display.println("  \u2717 Correct answer: " + word, Display.RED);
-                    Display.sleep(400);
                 }
 
+                wordResults.add(correct);
                 currentWordIdx++;
             }
         } finally {
             setRawMode(false);
-            // flush leftover input so it doesn't leak into menus
             try {
                 while (System.in.available() > 0) System.in.read();
             } catch (IOException e) {}
@@ -94,7 +98,6 @@ public class TypingHandler {
 
         try {
             while (true) {
-                // time trial: end when time runs out
                 if (timer != null && timer.isTimeUp()) {
                     return buf.toString();
                 }
@@ -103,23 +106,23 @@ public class TypingHandler {
                     int ch = System.in.read();
 
                     if (ch == ' ' || ch == '\n' || ch == '\r') {
-                        // submit word on space or enter
                         if (buf.length() > 0) return buf.toString();
                         continue;
                     } else if (ch == 127 || ch == 8) {
                         // backspace
                         if (buf.length() > 0) {
                             buf.deleteCharAt(buf.length() - 1);
-                            redrawInput(buf.toString(), target);
+                            currentTyped = buf.toString();
+                            drawGameScreen();
                         }
                     } else if (ch == 27) {
-                        // escape sequence (arrow keys etc) - eat it
+                        // eat escape sequences (arrow keys etc)
                         if (System.in.available() > 0) System.in.read();
                         if (System.in.available() > 0) System.in.read();
                     } else if (ch >= 32 && ch < 127) {
-                        // normal printable character
                         buf.append((char) ch);
-                        redrawInput(buf.toString(), target);
+                        currentTyped = buf.toString();
+                        drawGameScreen();
                     }
                 } else {
                     Thread.sleep(30);
@@ -130,22 +133,86 @@ public class TypingHandler {
         }
     }
 
-    // redraw the input line with green/red character coloring
-    private void redrawInput(String typed, String target) {
-        System.out.print("\r  > ");
-        for (int i = 0; i < typed.length(); i++) {
-            char c = typed.charAt(i);
-            if (i < target.length() && c == target.charAt(i)) {
-                System.out.print(Display.GREEN + c + Display.RESET);
-            } else {
-                System.out.print(Display.RED + c + Display.RESET);
+    // draws the word block - completed words colored, current highlighted, upcoming dim
+    private void drawWordBlock() {
+        int maxWidth = 65;
+
+        // figure out a window of words to show
+        // show a few completed words for context + upcoming words
+        int windowStart = Math.max(0, currentWordIdx - 6);
+        int totalWords = mode.equals("Time Trial") ? words.length : words.length;
+        int windowEnd = Math.min(totalWords, currentWordIdx + 30);
+
+        StringBuilder line = new StringBuilder();
+        int lineLen = 0;
+
+        System.out.println(); // gap before word block
+
+        for (int i = windowStart; i < windowEnd; i++) {
+            String w = words[i % words.length];
+            // +1 for trailing space
+            int wordVisLen = w.length() + 1;
+
+            // wrap to next line if needed
+            if (lineLen + wordVisLen > maxWidth && lineLen > 0) {
+                System.out.println("    " + line.toString().stripTrailing());
+                line = new StringBuilder();
+                lineLen = 0;
             }
+
+            if (i < currentWordIdx) {
+                // completed word
+                boolean wasCorrect = i < wordResults.size() && wordResults.get(i);
+                if (wasCorrect) {
+                    line.append(Display.GREEN + Display.DIM + w + Display.RESET + " ");
+                } else {
+                    line.append(Display.RED + Display.DIM + w + Display.RESET + " ");
+                }
+            } else if (i == currentWordIdx) {
+                // current word - show typed chars with coloring, rest underlined
+                line.append(buildCurrentWord(w, currentTyped) + " ");
+            } else {
+                // upcoming words
+                line.append(Display.DIM + w + Display.RESET + " ");
+            }
+
+            lineLen += wordVisLen;
         }
-        System.out.print("\033[K"); // clear rest of line
-        System.out.flush();
+
+        // print remaining line
+        if (lineLen > 0) {
+            System.out.println("    " + line.toString().stripTrailing());
+        }
     }
 
-    // switch terminal between raw mode and normal mode
+    // build the current word display with per-character coloring
+    private String buildCurrentWord(String target, String typed) {
+        StringBuilder sb = new StringBuilder();
+
+        for (int i = 0; i < target.length(); i++) {
+            if (i < typed.length()) {
+                // already typed this char
+                if (typed.charAt(i) == target.charAt(i)) {
+                    sb.append(Display.GREEN + Display.BOLD + target.charAt(i) + Display.RESET);
+                } else {
+                    sb.append(Display.RED + Display.BOLD + Display.UNDERLINE + typed.charAt(i) + Display.RESET);
+                }
+            } else {
+                // not yet typed - show underlined
+                sb.append(Display.BOLD + Display.UNDERLINE + Display.WHITE + target.charAt(i) + Display.RESET);
+            }
+        }
+
+        // if they typed extra chars beyond target length
+        if (typed.length() > target.length()) {
+            for (int i = target.length(); i < typed.length(); i++) {
+                sb.append(Display.RED + Display.BOLD + typed.charAt(i) + Display.RESET);
+            }
+        }
+
+        return sb.toString();
+    }
+
     private void setRawMode(boolean raw) {
         String[] cmd = {"/bin/sh", "-c",
             raw ? "stty -icanon -echo min 1 < /dev/tty"
@@ -155,7 +222,7 @@ public class TypingHandler {
         } catch (Exception e) {}
     }
 
-    private void drawGameScreen(String word) {
+    private void drawGameScreen() {
         Display.clear();
 
         track.drawTrack();
@@ -189,9 +256,10 @@ public class TypingHandler {
             System.out.println(Display.DIM + "  Words typed: " + correctWords + Display.RESET);
         }
 
+        // word block instead of single word
+        drawWordBlock();
+
         System.out.println();
-        System.out.println("  Type: " + Display.BOLD + Display.WHITE + word + Display.RESET);
-        System.out.print("  > ");
         System.out.flush();
     }
 
