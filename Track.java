@@ -1,36 +1,64 @@
 public class Track {
-    private int position = 0; // Initial position of the car
-    private final int trackLength = 50; // Length of the track (number of characters)
+    private int position = 0;
+    private int trackLength = 50;
+    private String carEmoji;
 
-    // Method to update the car's position based on speed
-    public void updatePosition(int speed) {
-        position += speed;
-        if (position < 0) position = 0; // Ensure position doesn't go negative
-        if (position > trackLength) position = trackLength; // Ensure position doesn't exceed track length
+    public Track() {
+        this.carEmoji = "\uD83D\uDE97"; // default car
     }
 
-    // Method to draw the track with the car's current position
+    public Track(String car) {
+        this.carEmoji = car;
+    }
+
+    public void updatePosition(int amount) {
+        position += amount;
+        if (position < 0) position = 0;
+        if (position > trackLength) position = trackLength;
+    }
+
+    // set position directly (for progress-based movement)
+    public void setPosition(int pos) {
+        position = Math.max(0, Math.min(pos, trackLength));
+    }
+
     public void drawTrack() {
-        StringBuilder trackLine = new StringBuilder();
-        // Create the track with '.' representing the track and '🚗' for the car's position
+        StringBuilder sb = new StringBuilder();
+
+        // start flag
+        sb.append(Display.BOLD).append(Display.WHITE).append("\uD83C\uDFC1 ").append(Display.RESET);
+
+        int carPos = Math.min(position, trackLength - 1);
+
         for (int i = 0; i < trackLength; i++) {
-            if (i == position) {
-                trackLine.append("🚗"); // Place the car at its current position
+            if (i == carPos) {
+                sb.append(carEmoji);
+            } else if (i < position) {
+                sb.append(Display.GREEN).append("\u2550").append(Display.RESET);
             } else {
-                trackLine.append("•"); // Track dots
+                sb.append(Display.DIM).append("\u2500").append(Display.RESET);
             }
         }
-        System.out.println(trackLine.toString()); // Print the track line
+
+        // finish flag
+        sb.append(Display.BOLD).append(" \uD83C\uDFC1").append(Display.RESET);
+
+        // percentage
+        int pct = (int)((position / (double) trackLength) * 100);
+        String pctColor = pct >= 75 ? Display.GREEN : (pct >= 40 ? Display.YELLOW : Display.CYAN);
+        sb.append("  ").append(pctColor).append(pct).append("%").append(Display.RESET);
+
+        System.out.println(sb.toString());
     }
 
-    // Method to get the car's current position
-    public int getPosition() {
-        return position;
-    }
+    public int getPosition() { return position; }
+    public int getTrackLength() { return trackLength; }
 
-    // Method to check if the race is finished
     public boolean isRaceFinished() {
-        return position >= trackLength; // Race ends when car reaches the end of the track
+        return position >= trackLength;
+    }
+
+    public void reset() {
+        position = 0;
     }
 }
-

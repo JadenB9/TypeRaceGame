@@ -1,0 +1,8 @@
+*.class
+scores.txt
+.DS_Store
+*.swp
+*~
+.idea/
+*.iml
+.vscode/
