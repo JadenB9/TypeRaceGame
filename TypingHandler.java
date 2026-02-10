@@ -1,4 +1,5 @@
 import java.util.Scanner;
+import java.io.IOException;
 
 public class TypingHandler {
     private Track track;
@@ -39,65 +40,124 @@ public class TypingHandler {
     }
 
     public void startTyping() {
+        setRawMode(true);
 
-        while (!gameOver) {
-            // check all end conditions before showing next word
-            if (track.isRaceFinished()) {
-                gameOver = true;
-                break;
+        try {
+            while (!gameOver) {
+                if (track.isRaceFinished()) { gameOver = true; break; }
+                if (timer != null && timer.isTimeUp()) { gameOver = true; break; }
+                if (!mode.equals("Time Trial") && currentWordIdx >= words.length) {
+                    gameOver = true; break;
+                }
+
+                String word = words[currentWordIdx % words.length];
+                drawGameScreen(word);
+
+                String input = readWord(word);
+
+                // check time after input
+                if (timer != null && timer.isTimeUp()) { gameOver = true; break; }
+
+                totalAttempts++;
+
+                if (input.equals(word)) {
+                    correctWords++;
+                    currentStreak++;
+                    if (currentStreak > bestStreak) bestStreak = currentStreak;
+                    updateWPM();
+                    track.updatePosition(moveForward);
+                } else {
+                    currentStreak = 0;
+                    track.updatePosition(-1);
+                    System.out.println();
+                    Display.println("  \u2717 Correct answer: " + word, Display.RED);
+                    Display.sleep(400);
+                }
+
+                currentWordIdx++;
             }
-            if (timer != null && timer.isTimeUp()) {
-                gameOver = true;
-                break;
-            }
-            // for non-time-trial modes, check if we ran out of words
-            if (!mode.equals("Time Trial") && currentWordIdx >= words.length) {
-                gameOver = true;
-                break;
-            }
-
-            // wrap around for time trial so we never run out
-            String word = words[currentWordIdx % words.length];
-
-            drawGameScreen(word);
-
-            String input = scanner.nextLine().trim();
-
-            // check time again after they finish typing
-            if (timer != null && timer.isTimeUp()) {
-                gameOver = true;
-                break;
-            }
-
-            totalAttempts++;
-
-            if (input.equals(word)) {
-                correctWords++;
-                currentStreak++;
-                if (currentStreak > bestStreak) bestStreak = currentStreak;
-
-                updateWPM();
-                track.updatePosition(moveForward);
-            } else {
-                currentStreak = 0;
-                track.updatePosition(-1);
-
-                // show what the correct word was
-                Display.println("  \u2717 Correct answer: " + word, Display.RED);
-                Display.sleep(400);
-            }
-
-            currentWordIdx++;
+        } finally {
+            setRawMode(false);
+            // flush leftover input so it doesn't leak into menus
+            try {
+                while (System.in.available() > 0) System.in.read();
+            } catch (IOException e) {}
         }
 
         updateWPM();
         showEndScreen();
     }
 
+    // read a word char by char - space or enter submits
+    private String readWord(String target) {
+        StringBuilder buf = new StringBuilder();
+
+        try {
+            while (true) {
+                // time trial: end when time runs out
+                if (timer != null && timer.isTimeUp()) {
+                    return buf.toString();
+                }
+
+                if (System.in.available() > 0) {
+                    int ch = System.in.read();
+
+                    if (ch == ' ' || ch == '\n' || ch == '\r') {
+                        // submit word on space or enter
+                        if (buf.length() > 0) return buf.toString();
+                        continue;
+                    } else if (ch == 127 || ch == 8) {
+                        // backspace
+                        if (buf.length() > 0) {
+                            buf.deleteCharAt(buf.length() - 1);
+                            redrawInput(buf.toString(), target);
+                        }
+                    } else if (ch == 27) {
+                        // escape sequence (arrow keys etc) - eat it
+                        if (System.in.available() > 0) System.in.read();
+                        if (System.in.available() > 0) System.in.read();
+                    } else if (ch >= 32 && ch < 127) {
+                        // normal printable character
+                        buf.append((char) ch);
+                        redrawInput(buf.toString(), target);
+                    }
+                } else {
+                    Thread.sleep(30);
+                }
+            }
+        } catch (Exception e) {
+            return buf.toString();
+        }
+    }
+
+    // redraw the input line with green/red character coloring
+    private void redrawInput(String typed, String target) {
+        System.out.print("\r  > ");
+        for (int i = 0; i < typed.length(); i++) {
+            char c = typed.charAt(i);
+            if (i < target.length() && c == target.charAt(i)) {
+                System.out.print(Display.GREEN + c + Display.RESET);
+            } else {
+                System.out.print(Display.RED + c + Display.RESET);
+            }
+        }
+        System.out.print("\033[K"); // clear rest of line
+        System.out.flush();
+    }
+
+    // switch terminal between raw mode and normal mode
+    private void setRawMode(boolean raw) {
+        String[] cmd = {"/bin/sh", "-c",
+            raw ? "stty -icanon -echo min 1 < /dev/tty"
+                 : "stty sane < /dev/tty"};
+        try {
+            Runtime.getRuntime().exec(cmd).waitFor();
+        } catch (Exception e) {}
+    }
+
     private void drawGameScreen(String word) {
         Display.clear();
 
-        // track
         track.drawTrack();
         System.out.println();
 
@@ -122,7 +182,6 @@ public class TypingHandler {
             Display.DIM + "  |  " + Display.RESET + timeStr
         );
 
-        // word counter
         if (!mode.equals("Time Trial")) {
             int wordsLeft = words.length - currentWordIdx;
             System.out.println(Display.DIM + "  Words remaining: " + wordsLeft + Display.RESET);
@@ -133,6 +192,7 @@ public class TypingHandler {
         System.out.println();
         System.out.println("  Type: " + Display.BOLD + Display.WHITE + word + Display.RESET);
         System.out.print("  > ");
+        System.out.flush();
     }
 
     private void updateWPM() {
@@ -156,7 +216,6 @@ public class TypingHandler {
             Display.println("  \uD83C\uDFC1  RACE OVER  \uD83C\uDFC1", Display.BOLD + Display.CYAN);
         }
 
-        // draw the final track state
         System.out.println();
         track.drawTrack();
         System.out.println();
