@@ -1,79 +1,61 @@
 # TypeRace
 
-A terminal-based typing racing game built in Java. Type words accurately and quickly to race your car across the finish line.
+A terminal typing game I wrote in Java. Words scroll past monkeytype-style,
+you type them, and every correct word pushes your car further down the
+track. Wrong words push it back.
 
-## Features
+## Running it
 
-- **4 Game Modes**
-  - Sprint - Type 25 words, race to the finish
-  - Marathon - 50 words for a longer challenge
-  - Time Trial - 60 seconds, type as many words as you can
-  - Practice - No timer, just improve your typing
+Needs Java 11+ and a terminal that understands ANSI colors and emoji.
+It uses `stty` to switch the terminal into raw mode so it can color each
+character as you type it, so it runs on macOS and Linux, not Windows
+(unless you're in WSL).
 
-- **3 Difficulty Levels**
-  - Easy - Short common words (150+ word pool)
-  - Medium - Longer vocabulary (300+ word pool)
-  - Hard - Complex words (100+ word pool)
-
-- **Live Stats** - WPM, accuracy %, streak counter, and timer all update in real-time
-- **Visual Track** - Watch your car race across a colored track with progress percentage
-- **Car Selection** - Pick from 6 different cars (including a text-mode fallback)
-- **Leaderboard** - Top 10 high scores saved locally with name, WPM, accuracy, mode, and difficulty
-- **Color UI** - ANSI-colored terminal interface with countdown animation
-- **Replay** - Jump right back into another race when you finish
-
-## Requirements
-
-- Java 8 or higher
-- Terminal with ANSI escape code support (most modern terminals)
-- Unicode support for emoji rendering
-
-## Quick Start
-
-Compile and run:
 ```bash
-chmod +x run.sh
-./run.sh
+./run.sh          # javac *.java && java CarGame
 ```
 
-Or manually:
-```bash
-javac *.java
-java CarGame
-```
-
-## Gameplay
+## How it plays
 
 ```
   🏁 ══════════════════🚗────────────────────────────── 🏁  36%
 
   WPM: 52  |  Accuracy: 88%  |  Streak: 4  |  Time: 15s
 
-  Type: elephant
-  >
+    quick brown fox jumps over the lazy dog ...
 ```
 
 1. Pick a game mode, difficulty, and car from the menu
-2. After the 3-2-1 countdown, words appear one at a time
-3. Type each word exactly and press Enter
-4. Correct answers move your car forward
-5. Wrong answers push you back and show the correct word
-6. Race ends when you reach the finish line or time runs out
+2. After the 3-2-1 countdown, a block of words appears with the current one
+   underlined
+3. Type the word; characters go green or red as you type, and space or
+   Enter submits it (backspace works)
+4. Correct words move your car forward, wrong ones push it back and the
+   word is marked red in the block
+5. Race ends at the finish line or when time runs out, then you get a
+   results card and a leaderboard check
 
-## Project Structure
+Modes: **Sprint** (25 words), **Marathon** (50 words), **Time Trial**
+(60 seconds, as many as you can), **Practice** (no timer, no leaderboard).
 
-| File | Purpose |
-|------|---------|
-| `CarGame.java` | Main menu and game orchestration |
-| `TypingHandler.java` | Core game loop, input processing, stats |
-| `Track.java` | Visual race track rendering |
-| `GameTimer.java` | Background timer thread |
-| `WordBank.java` | Word lists for all difficulty levels |
-| `Leaderboard.java` | High score persistence |
-| `Display.java` | ANSI colors and terminal utilities |
+Difficulties: **Easy** (150 three-letter words), **Medium** (339 five-letter
+words), **Hard** (105 long words like `infrastructure`).
 
-## Controls
+Six cars to pick from, including a plain `>>` for terminals that don't
+render emoji. The top 10 scores go in `scores.txt` next to the class
+files, with name, WPM, accuracy, mode, difficulty and date.
 
-- Type words and press **Enter** to submit
-- Number keys to navigate menus
-- **y/n** after a race to play again
+## Files
+
+| File                 | What it does                                   |
+| -------------------- | ---------------------------------------------- |
+| `CarGame.java`       | Main menu, mode/difficulty/car selection       |
+| `TypingHandler.java` | Game loop, raw-mode input, live word block     |
+| `Track.java`         | Draws the race track and car position          |
+| `GameTimer.java`     | Background thread counting seconds             |
+| `WordBank.java`      | The three word lists                           |
+| `Leaderboard.java`   | Reads/writes `scores.txt`                      |
+| `Display.java`       | ANSI colors, title art, boxes, countdown       |
+
+The GitHub Actions workflow just compiles everything with `-Xlint:all
+-Werror` so a broken build shows up early.
