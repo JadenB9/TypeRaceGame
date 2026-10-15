@@ -29,6 +29,7 @@ public class Leaderboard {
             String name = scanner.nextLine().trim();
             if (name.isEmpty()) name = "Anonymous";
             if (name.length() > 15) name = name.substring(0, 15);
+            name = name.replace("|", " "); // | separates fields in scores.txt
 
             String timestamp = LocalDateTime.now()
                 .format(DateTimeFormatter.ofPattern("MM/dd/yy"));
